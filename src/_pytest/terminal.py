@@ -47,6 +47,7 @@ from _pytest.config import hookimpl
 from _pytest.config import UsageError
 from _pytest.config.argparsing import Parser
 from _pytest.deprecated import TERMINAL_WRITE_LINE_BYTES
+from _pytest.fixtures import FixtureLookupErrorRepr
 from _pytest.nodeid import NodeId
 from _pytest.nodes import Item
 from _pytest.nodes import Node
@@ -1625,6 +1626,9 @@ def _get_line_with_reprcrash_message(
     try:
         if isinstance(rep.longrepr, str):
             msg = rep.longrepr
+        elif isinstance(rep.longrepr, FixtureLookupErrorRepr):
+            # The later lines list the available fixtures.
+            msg = rep.longrepr.errorstring.split("\n", 1)[0].strip()
         else:
             # Type ignored intentionally -- possible AttributeError expected.
             msg = rep.longrepr.reprcrash.message  # type: ignore[union-attr]
