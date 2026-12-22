@@ -1,0 +1,1 @@
+The short test summary now says why a test errored when a fixture was not found or depends on itself.
