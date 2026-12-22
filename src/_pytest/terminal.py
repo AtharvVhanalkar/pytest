@@ -684,6 +684,9 @@ class TerminalReporter:
                 self._write_progress_information_if_past_edge()
         else:
             line = self._locationline(rep.id, *rep.location)
+            if rep.when == "teardown" and rep.skipped:
+                # The test already has a result line from its call phase.
+                word = f"{word} at teardown"
             running_xdist = hasattr(rep, "node")
             if not running_xdist:
                 self.write_ensure_prefix(line, word, **markup)
