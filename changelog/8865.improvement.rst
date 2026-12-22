@@ -1,0 +1,1 @@
+In verbose mode, a skip or xfail raised during teardown is now shown as ``SKIPPED at teardown`` or ``XFAIL at teardown``, so that it is not mistaken for a second result of the test itself.
