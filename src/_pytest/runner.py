@@ -651,7 +651,7 @@ class SetupState:
         while self.stack:
             if list(self.stack.keys()) == needed_collectors[: len(self.stack)]:
                 break
-            node, (finalizers, _) = self.stack.popitem()
+            node, (finalizers, exc_info) = self.stack.popitem()
             these_exceptions = []
             while finalizers:
                 fin = finalizers.pop()
@@ -659,6 +659,11 @@ class SetupState:
                     fin()
                 except TEST_OUTCOME as e:
                     these_exceptions.append(e)
+                except BaseException:
+                    # An interrupt, such as Ctrl-C: keep the node, so that the
+                    # teardown at session finish runs the remaining finalizers.
+                    self.stack[node] = (finalizers, exc_info)
+                    raise
 
             if len(these_exceptions) == 1:
                 exceptions.extend(these_exceptions)
