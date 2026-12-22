@@ -1,0 +1,1 @@
+Fixture teardowns which have not run yet are no longer skipped when another teardown is interrupted by :exc:`KeyboardInterrupt`, for example by pressing Ctrl-C.
