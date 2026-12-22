@@ -181,6 +181,76 @@ class TestClass:
             ]
         )
 
+    def test_class_implementing_protocol(self, pytester: Pytester) -> None:
+        """The placeholder __init__ set by typing.Protocol is ignored (#12807)."""
+        pytester.makepyfile(
+            """
+            from typing import Protocol
+
+            class Base(Protocol):
+                value: int
+
+            class TestImpl(Base):
+                value = 1
+
+                def test_value(self):
+                    assert self.value == 1
+
+            class TestIndirect(TestImpl):
+                pass
+        """
+        )
+        result = pytester.runpytest("-W", "error")
+        result.assert_outcomes(passed=2)
+
+    def test_class_implementing_protocol_with_init(self, pytester: Pytester) -> None:
+        """A real __init__ next to a Protocol base still prevents collection."""
+        pytester.makepyfile(
+            """
+            from typing import Protocol
+
+            class Base(Protocol):
+                pass
+
+            class HasInit:
+                def __init__(self):
+                    pass
+
+            class TestOwnInit(Base):
+                def __init__(self):
+                    pass
+
+                def test_it(self):
+                    pass
+
+            class TestInheritedInit(Base, HasInit):
+                def test_it(self):
+                    pass
+        """
+        )
+        result = pytester.runpytest("-W", "default")
+        result.assert_outcomes(warnings=2)
+        result.stdout.fnmatch_lines(
+            [
+                "*cannot collect test class 'TestOwnInit' because it has a __init__*",
+                "*cannot collect test class 'TestInheritedInit' because it has a __init__*",
+            ]
+        )
+
+    def test_protocol_class_not_collected(self, pytester: Pytester) -> None:
+        """A protocol itself cannot be instantiated, so it is not collected."""
+        pytester.makepyfile(
+            """
+            from typing import Protocol
+
+            class TestProtocol(Protocol):
+                def test_it(self):
+                    pass
+        """
+        )
+        result = pytester.runpytest("-W", "default")
+        result.assert_outcomes(warnings=1)
+
     def test_class_subclassobject(self, pytester: Pytester) -> None:
         pytester.getmodulecol(
             """
