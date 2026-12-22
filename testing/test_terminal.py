@@ -3877,3 +3877,35 @@ class TestTerminalProgressPlugin:
         # Session finish - should remove progress.
         plugin.pytest_sessionfinish()
         assert "\x1b]9;4;0;\x1b\\" in mock_file.getvalue()
+
+
+def test_summary_fixture_lookup_error(pytester: Pytester) -> None:
+    """A missing or recursive fixture is named in the short summary (#10521)."""
+    pytester.makepyfile(
+        """
+        import pytest
+
+        def test_missing(nope):
+            pass
+
+        @pytest.fixture
+        def first(second):
+            pass
+
+        @pytest.fixture
+        def second(first):
+            pass
+
+        def test_recursive(first):
+            pass
+    """
+    )
+    result = pytester.runpytest("-vv")
+    result.stdout.fnmatch_lines(
+        [
+            "*short test summary info*",
+            "ERROR *::test_missing - fixture 'nope' not found",
+            "ERROR *::test_recursive - recursive dependency involving fixture 'first' detected",
+        ],
+        consecutive=True,
+    )
