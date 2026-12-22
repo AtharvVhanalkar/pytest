@@ -30,6 +30,7 @@ from typing import final
 from typing import get_args
 from typing import Literal
 from typing import NoReturn
+from typing import Protocol
 from typing import TYPE_CHECKING
 import warnings
 
@@ -951,8 +952,23 @@ class Class(PyCollector):
         )
 
 
+class _EmptyProtocol(Protocol):
+    pass
+
+
+# typing.Protocol gives protocols and the classes implementing them a
+# placeholder __init__, which on first instantiation is replaced by the next
+# real one.
+_PROTOCOL_INIT: object = _EmptyProtocol.__init__
+
+
 def hasinit(obj: object) -> bool:
     init: object = getattr(obj, "__init__", None)
+    # A protocol cannot be instantiated, so only look past the placeholder
+    # for implementations (#12807).
+    if init is _PROTOCOL_INIT and not getattr(obj, "_is_protocol", False):
+        inits = (cls.__dict__.get("__init__") for cls in inspect.getmro(obj))  # type: ignore[arg-type]
+        init = next((i for i in inits if i not in (None, _PROTOCOL_INIT)), None)
     if init:
         return init != object.__init__
     return False
