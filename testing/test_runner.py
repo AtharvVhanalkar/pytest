@@ -82,6 +82,29 @@ class TestSetupState:
         assert err.value.args == ("oops",)
         assert r == ["fin3", "fin1"]
 
+    def test_teardown_interrupted_keeps_remaining_finalizers(
+        self, pytester: Pytester
+    ) -> None:
+        """An interrupt in a finalizer doesn't lose the ones still to run (#4517)."""
+        r = []
+
+        def fin1():
+            r.append("fin1")
+
+        def fin2():
+            raise KeyboardInterrupt
+
+        item = pytester.getitem("def test_func(): pass")
+        ss = item.session._setupstate
+        ss.setup(item)
+        ss.addfinalizer(fin1, item)
+        ss.addfinalizer(fin2, item)
+        with pytest.raises(KeyboardInterrupt):
+            ss.teardown_exact(None)
+        assert r == []
+        ss.teardown_exact(None)
+        assert r == ["fin1"]
+
     def test_teardown_multiple_fail(self, pytester: Pytester) -> None:
         def fin1():
             raise Exception("oops1")
@@ -1556,3 +1579,34 @@ def test_teardown_session_stopped(pytester: Pytester) -> None:
     )
     result = pytester.runpytest("--stepwise")
     result.assert_outcomes(failed=1, errors=1)
+
+
+def test_fixtures_torn_down_after_interrupted_teardown(pytester: Pytester) -> None:
+    """Ctrl-C in one fixture's teardown still tears down the others (#4517)."""
+    pytester.makepyfile(
+        """
+        import pytest
+
+        @pytest.fixture(scope="module")
+        def module_fixture():
+            yield
+            print("torn down module_fixture")
+
+        @pytest.fixture
+        def first(module_fixture):
+            yield
+            print("torn down first")
+
+        @pytest.fixture
+        def interrupted(first):
+            yield
+            raise KeyboardInterrupt
+
+        def test_it(interrupted):
+            pass
+    """
+    )
+    result = pytester.runpytest_subprocess("-s")
+    result.stdout.fnmatch_lines(["*torn down first*", "*torn down module_fixture*"])
+    result.stdout.fnmatch_lines(["*KeyboardInterrupt*"])
+    assert result.ret == ExitCode.INTERRUPTED
