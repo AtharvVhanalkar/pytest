@@ -3877,3 +3877,47 @@ class TestTerminalProgressPlugin:
         # Session finish - should remove progress.
         plugin.pytest_sessionfinish()
         assert "\x1b]9;4;0;\x1b\\" in mock_file.getvalue()
+
+
+def test_verbose_names_teardown_phase_of_skip(
+    pytester: Pytester, monkeypatch: MonkeyPatch
+) -> None:
+    """A skip or xfail in teardown is told apart from the test's result (#8865)."""
+    pytester.makepyfile(
+        """
+        import pytest
+
+        @pytest.fixture
+        def skipping():
+            yield
+            pytest.skip("late skip")
+
+        @pytest.fixture
+        def xfailing():
+            yield
+            pytest.xfail("late xfail")
+
+        def test_skip(skipping):
+            pass
+
+        def test_xfail(xfailing):
+            pass
+
+        @pytest.mark.skip("early skip")
+        def test_marked():
+            pass
+    """
+    )
+    # Wide enough for the reasons to stay on the result lines.
+    monkeypatch.setenv("COLUMNS", "200")
+    result = pytester.runpytest("-vv")
+    result.stdout.fnmatch_lines(
+        [
+            "*::test_skip PASSED*",
+            "*::test_skip SKIPPED at teardown (late skip)*",
+            "*::test_xfail PASSED*",
+            "*::test_xfail XFAIL at teardown (late xfail)*",
+            "*::test_marked SKIPPED (early skip)*",
+        ],
+        consecutive=True,
+    )
